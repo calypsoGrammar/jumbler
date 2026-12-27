@@ -204,8 +204,12 @@ async function assertCanvasUncovered(page)
   }), 'CANVAS');
 }
 
+// Alpine hides the closing panel on the next animation frame, so wait until it
+// has left the tab order; until then Shift+Tab from the canvas lands in it.
 async function reopenSettingsFromCanvas(page)
 {
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'CANVAS');
+  await assertCanvasUncovered(page);
   await page.keyboard.press('Shift+Tab');
   await assertVisibleFocus(page, 'MENU_TOGGLE');
   await page.keyboard.press('Enter');
