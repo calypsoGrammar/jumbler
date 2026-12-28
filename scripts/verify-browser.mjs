@@ -287,6 +287,23 @@ async function completionAnnouncements(page)
   return page.evaluate(() => window.__announcements.filter(text => text.includes('Puzzle complete')).length);
 }
 
+// Runs axe-core from the project's node_modules in the page, reports every rule ID with its
+// selectors, and fails on serious or critical violations.
+async function axeScan(page, state)
+{
+  if(!await page.evaluate(() => Boolean(window.axe)))
+    await page.addScriptTag({ path: new URL('../node_modules/axe-core/axe.min.js', import.meta.url).pathname });
+  const { violations } = await page.evaluate(() => window.axe.run(document, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+  }));
+  for(const violation of violations)
+    console.log(`axe (${state}): ${violation.impact} ${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(', ')}`);
+  const blocking = violations.filter(violation => ['serious', 'critical'].includes(violation.impact));
+  assert.deepEqual(blocking.map(violation => `${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(', ')}`), [],
+    `no serious or critical axe violations with ${state}`);
+  console.log(`Chromium: axe-core finds no serious or critical violations with ${state}`);
+}
+
 async function verifyAccessibility(browser)
 {
   const page = await browser.newPage();
@@ -330,6 +347,8 @@ async function verifyAccessibility(browser)
   }), /arrow keys.*Enter or Space to select.*swap/s);
   assert.equal(await page.locator('#PUZZLE_STATUS[role="status"][aria-live="polite"]').count(), 1);
   console.log('Chromium: controls expose names, roles, pressed/expanded state, and hide decorative icons');
+  assert.equal(await page.locator('#MENU').isVisible(), true);
+  await axeScan(page, 'settings open');
 
   // Tab order and a visible focus ring with 3:1 contrast in the light theme.
   const order = [];
@@ -482,6 +501,7 @@ async function verifyAccessibility(browser)
   await page.locator('#JUMBLE').click();
   assert.deepEqual(dialogs, ['confirm']);
   assert.match(await page.locator('#PUZZLE_STATUS').textContent(), /^Tiles jumbled\. \d+% complete\.$/);
+  await axeScan(page, 'a jumbled puzzle in play');
   await page.locator('#CANVAS').focus();
   let announcements = 0;
   for(let target = 0; target < 16; target++)
@@ -507,6 +527,8 @@ async function verifyAccessibility(browser)
   assert.equal(await completionAnnouncements(page), 1, 'completion is announced once');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'CANVAS', 'completion keeps focus on the puzzle');
   console.log('Chromium: a jumbled puzzle can be solved by keyboard and completion is shown and announced politely once');
+  await axeScan(page, 'the puzzle completed');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'CANVAS', 'the scan leaves focus on the puzzle');
 
   // A same-tile pointer drop on a solved puzzle neither hides nor repeats completion.
   const announcedBefore = await page.evaluate(() => window.__announcements.length);

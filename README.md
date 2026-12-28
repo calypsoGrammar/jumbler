@@ -8,7 +8,7 @@ Install dependencies with `npm ci`. Run `npm run dev` to start the Vite developm
 
 ## Dependencies
 
-Alpine.js is the only runtime dependency, bundled into the page. Vite, Tailwind CSS, PostCSS and Autoprefixer only build the site, so they are devDependencies; `npm ci` installs them as well, which the build and the deploy need. Tailwind runs as a PostCSS plugin inside Vite (`postcss.config.cjs`), so there is no separate PostCSS CLI.
+Alpine.js is the only runtime dependency, bundled into the page. Vite, Tailwind CSS, PostCSS and Autoprefixer only build the site, and axe-core (pinned exactly) is used only by the browser checks, so they are devDependencies; `npm ci` installs them as well, which the build and the deploy need. Tailwind runs as a PostCSS plugin inside Vite (`postcss.config.cjs`), so there is no separate PostCSS CLI.
 
 ### Known advisories
 
@@ -33,19 +33,19 @@ npm also flags the direct `autoprefixer` dependency through `browserslist` and `
 
 ### Tooling for later checks
 
-Checked 2026-12-28 for the axe-core checks (CAL-2595), ESLint through Spiderweb (CAL-2568) and the Spiderweb clean-up (CAL-2600). Nothing below is installed by the project yet.
+Checked 2026-12-28 for the axe-core checks (CAL-2595), ESLint through Spiderweb (CAL-2568) and the Spiderweb clean-up (CAL-2600).
 
-- axe-core 4.14.1 (latest) and ESLint 10.17.0 (latest) are on registry.npmjs.org and resolve as pinned local devDependencies (`npm install --ignore-scripts --save-dev --save-exact axe-core@4.14.1 eslint@10.17.0 --dry-run`). ESLint 10 needs Node `^20.19.0 || ^22.13.0 || >=24`; CI uses Node 22 and the Archon host has Node 26.
+- axe-core 4.14.1 is installed as an exact-pinned local devDependency (`npm install --ignore-scripts --save-dev --save-exact axe-core@4.14.1`). ESLint 10.17.0 (latest) is on registry.npmjs.org and resolves as a pinned local devDependency (`npm install --ignore-scripts --save-dev --save-exact eslint@10.17.0 --dry-run`); it is not installed yet. ESLint 10 needs Node `^20.19.0 || ^22.13.0 || >=24`; CI uses Node 22 and the Archon host has Node 26.
 - The host has Spiderweb 1.1.0 (`/usr/local/bin/spiderweb`). `spiderweb verify` runs and baselines project tools listed under `tools` in `.spiderweb/verify.json`; its catalogue names ESLint for lint and TypeScript strict for type checking. Only `npm-audit` is configured now.
 - `.spiderweb/verify-baseline.json` holds no findings for the removed `dist/` or `src/javascripts/main_.js` (CAL-2600); `test/spiderweb-baseline.test.js` checks every baseline path is tracked source, including after a build. The baseline was pruned by hand, so before merge `spiderweb verify . --stage merge` must be run on the host on the pull request's commit, without `--update-baseline`.
 
 Unavailable tooling:
 
-- axe-core is not installed on the host, globally or in the project.
+- axe-core is not installed on the host globally; the browser checks use the project's own copy in `node_modules/axe-core`.
 - The host's global ESLint (`/usr/bin/eslint`, the Debian package) is v6.4.0, too old for current flat config, so ESLint checks should use a pinned local copy.
 - The Archon agent sandbox's default npm cache (`~/.npm/_cacache`) is read-only, so registry commands there need `--cache "$TMPDIR/npm-cache"`.
 
-`npm test` runs the Node unit tests and then `scripts/verify-browser.mjs`, which starts Vite and drives real Chromium through Playwright. Playwright is not a project dependency: the script imports the host's global install from `/usr/local/lib/node_modules/playwright/index.mjs` and uses the Chromium build in `/usr/local/share/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), as Archon's verify environment provides. To run it elsewhere, install Playwright globally there with `npm install --global playwright`, and install Chromium to that path with `PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/ms-playwright npx playwright install chromium`. The browser checks cover image import limits, plus accessible names, roles and state taken from Playwright's accessibility snapshot, tab order, focus visibility, and keyboard play. They are not a full automated accessibility audit (axe-core is not installed).
+`npm test` runs the Node unit tests and then `scripts/verify-browser.mjs`, which starts Vite and drives real Chromium through Playwright. Playwright is not a project dependency: the script imports the host's global install from `/usr/local/lib/node_modules/playwright/index.mjs` and uses the Chromium build in `/usr/local/share/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), as Archon's verify environment provides. To run it elsewhere, install Playwright globally there with `npm install --global playwright`, and install Chromium to that path with `PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/ms-playwright npx playwright install chromium`. The browser checks cover image import limits, plus accessible names, roles and state taken from Playwright's accessibility snapshot, tab order, focus visibility, and keyboard play. They also run an axe-core scan (WCAG 2.0–2.2 A/AA and best-practice rules) with settings open, with a jumbled puzzle in play and with the puzzle completed and its message shown. The script injects `node_modules/axe-core/axe.min.js` into the page, so no download happens at run time, prints every violation's rule ID, impact and selectors, and fails on any serious or critical violation; moderate and minor results are reported but do not fail. Because the browser checks run only on the host, this gate applies in Archon's verify and local `npm test`, not in GitHub CI. An automated scan does not replace a manual screen reader and keyboard review.
 
 Puzzle interaction uses Pointer Events for mouse, touch, and pen input.
 
