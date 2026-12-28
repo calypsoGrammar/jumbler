@@ -247,6 +247,46 @@ async function moveCursorTo(page, target)
   }
 }
 
+async function pointerSwap(page, from, to)
+{
+  const box = await page.locator('#CANVAS').boundingBox();
+  const [start, end] = await page.evaluate(([a, b]) => [a, b].map(index => {
+    const tile = window.jumbler.fragments[index];
+    return { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 };
+  }), [from, to]);
+  await page.mouse.move(box.x + start.x, box.y + start.y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + end.x, box.y + end.y);
+  await page.mouse.up();
+}
+
+async function solveByPointer(page)
+{
+  for(let target = 0; target < 16; target++)
+  {
+    const source = await page.evaluate(index => {
+      const { fragments, original } = window.jumbler;
+      return fragments.findIndex(tile => tile.frag === original[index].frag);
+    }, target);
+    if(source !== target) await pointerSwap(page, source, target);
+  }
+}
+
+// Every text set on the polite status region, including repeats of the same text.
+async function recordAnnouncements(page)
+{
+  await page.evaluate(() => {
+    window.__announcements = [];
+    new MutationObserver(() => window.__announcements.push(document.getElementById('PUZZLE_STATUS').textContent))
+      .observe(document.getElementById('PUZZLE_STATUS'), { childList: true, characterData: true, subtree: true });
+  });
+}
+
+async function completionAnnouncements(page)
+{
+  return page.evaluate(() => window.__announcements.filter(text => text.includes('Puzzle complete')).length);
+}
+
 async function verifyAccessibility(browser)
 {
   const page = await browser.newPage();
@@ -434,6 +474,11 @@ async function verifyAccessibility(browser)
   console.log('Chromium: pointer swaps are preserved');
 
   // Solve a jumbled puzzle by keyboard; completion is announced, not alerted.
+  const completeMessage = page.locator('#PUZZLE_COMPLETE');
+  assert.equal(await completeMessage.isHidden(), true);
+  assert.equal(await completeMessage.getAttribute('aria-live'), null, 'the visible message is not a second live region');
+  assert.equal(await completeMessage.getAttribute('role'), null);
+  await recordAnnouncements(page);
   await page.locator('#JUMBLE').click();
   assert.deepEqual(dialogs, ['confirm']);
   assert.match(await page.locator('#PUZZLE_STATUS').textContent(), /^Tiles jumbled\. \d+% complete\.$/);
@@ -457,7 +502,52 @@ async function verifyAccessibility(browser)
   assert.equal(await page.locator('#PUZZLE_STATUS').textContent().then(text => text.endsWith('Puzzle complete. Well done!')), true);
   assert.equal(await page.locator('#COMPLETED').textContent(), '100%');
   assert.deepEqual(dialogs, ['confirm'], 'completion does not open an alert');
-  console.log('Chromium: a jumbled puzzle can be solved by keyboard and completion is announced politely');
+  assert.equal(await completeMessage.isVisible(), true);
+  assert.equal(await completeMessage.textContent(), 'Puzzle complete');
+  assert.equal(await completionAnnouncements(page), 1, 'completion is announced once');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'CANVAS', 'completion keeps focus on the puzzle');
+  console.log('Chromium: a jumbled puzzle can be solved by keyboard and completion is shown and announced politely once');
+
+  // A same-tile pointer drop on a solved puzzle neither hides nor repeats completion.
+  const announcedBefore = await page.evaluate(() => window.__announcements.length);
+  await pointerSwap(page, 0, 0);
+  assert.equal(await completeMessage.isVisible(), true);
+  assert.equal(await page.evaluate(() => window.__announcements.length), announcedBefore);
+
+  // Unsolving clears the message; re-solving by pointer shows and announces it again.
+  await pointerSwap(page, 0, 1);
+  assert.equal(await completeMessage.isHidden(), true);
+  assert.notEqual(await page.locator('#COMPLETED').textContent(), '100%');
+  await pointerSwap(page, 0, 1);
+  assert.equal(await completeMessage.isVisible(), true);
+  assert.equal(await page.locator('#COMPLETED').textContent(), '100%');
+  assert.equal(await page.locator('#PUZZLE_STATUS').textContent(), 'Puzzle complete. Well done!');
+  assert.equal(await completionAnnouncements(page), 2);
+  console.log('Chromium: unsolving clears completion and re-solving by pointer shows it again');
+
+  // Solve from a fresh jumble by pointer, then check reshuffle, new puzzle and rescale clear it.
+  await page.locator('#JUMBLE').click();
+  assert.equal(await completeMessage.isHidden(), true, 'reshuffling clears completion');
+  await solveByPointer(page);
+  assert.equal(await completeMessage.isVisible(), true);
+  assert.equal(await page.locator('#PUZZLE_STATUS').textContent(), 'Puzzle complete. Well done!');
+  assert.equal(await completionAnnouncements(page), 3);
+  assert.deepEqual(dialogs, ['confirm', 'confirm'], 'pointer completion does not open an alert');
+  console.log('Chromium: a jumbled puzzle can be solved by pointer and completion is shown and announced once');
+
+  await page.locator('#MENU_TOGGLE').click();
+  await page.locator('#PLAY').click();
+  assert.equal(await completeMessage.isHidden(), true, 'a new puzzle clears completion');
+  await page.locator('#MENU_TOGGLE').click();
+  await page.locator('#ORIGINAL').click();
+  await page.locator('#JUMBLE').click();
+  await solveByPointer(page);
+  assert.equal(await completeMessage.isVisible(), true);
+  const scale = await page.locator('#SCALE_DOWN').isEnabled() ? '#SCALE_DOWN' : '#SCALE_UP';
+  await page.locator(scale).click();
+  assert.equal(await completeMessage.isHidden(), true, 'rescaling clears completion');
+  assert.equal(await completionAnnouncements(page), 4);
+  console.log('Chromium: reshuffling, a new puzzle and rescaling clear stale completion');
 
   await page.close();
 }

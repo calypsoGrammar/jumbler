@@ -43,6 +43,7 @@ const MENU = document.getElementById("MENU");
 
 const ORIGINAL = document.getElementById("ORIGINAL");
 const COMPLETED = document.getElementById("COMPLETED");
+const PUZZLE_COMPLETE = document.getElementById("PUZZLE_COMPLETE");
 const JUMBLE = document.getElementById("JUMBLE");
 
 const SCALE_DOWN = document.getElementById("SCALE_DOWN");
@@ -121,6 +122,7 @@ class Jumbler
     this.stored_columns = 0;
 
     this.playing = false;
+    this.solved = false;
 
     this.current_img = new Image();
     this.update_scale_controls();
@@ -351,6 +353,7 @@ class Jumbler
     this.keyboardSession.reset();
     this.completed_percent = null;
     COMPLETED.textContent = '';
+    this.set_solved(false);
     this.set_show_original(true);
     if(document.activeElement === CANVAS) this.draw();
     return true;
@@ -411,6 +414,14 @@ class Jumbler
     if(!current) c.setLineDash([line * 3, line * 2]);
     c.strokeRect(tile.x + line, tile.y + line, tile.width - line * 2, tile.height - line * 2);
     c.restore();
+  }
+
+  // The visible message is not a live region, so it never repeats the
+  // announcement made through #PUZZLE_STATUS.
+  set_solved(solved)
+  {
+    this.solved = solved;
+    PUZZLE_COMPLETE.hidden = !solved;
   }
 
   announce(message)
@@ -502,6 +513,7 @@ class Jumbler
     this.set_show_original(false);
     this.keyboardSession.cancel();
     this.completed_percent = null;
+    this.set_solved(false);
     this.draw();
     this.playing = true;
     this.complete('Tiles jumbled.');
@@ -515,13 +527,18 @@ class Jumbler
   }
 
   // Announces the action, plus the completion percentage only when it changed.
+  // Completion is announced once per solve, whether the puzzle was solved from
+  // a jumble or re-solved after being unsolved, and stays shown until unsolved.
   complete(action = '')
   {
     const percent = puzzleCompletionPercent(this.fragments, this.original);
     COMPLETED.textContent = percent.toString() + "%";
+    const wasUnsolved = this.completed_percent !== null && this.completed_percent < 100;
+    if(percent < 100) this.set_solved(false);
     let progress = '';
-    if(percent === 100 && this.playing)
+    if(percent === 100 && !this.solved && (this.playing || wasUnsolved))
     {
+      this.set_solved(true);
       progress = 'Puzzle complete. Well done!';
       this.playing = false;
     }
