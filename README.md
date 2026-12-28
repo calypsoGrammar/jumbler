@@ -6,7 +6,43 @@ Jumbler is a browser image puzzle, live at <https://jumbler.calypsogrammar.com/>
 
 Install dependencies with `npm ci`. Run `npm run dev` to start the Vite development server at <http://localhost:5173/>. Run `npm test` for the puzzle interaction, scaling and production build tests, and `npm run build` for the production build in `dist/`, which `npm run preview` serves. `npm start` is kept as an alias for `npm run build`; nothing in this repository calls it. The build's base is `/`, matching the root of the live site. `dist/` is generated output and is not committed.
 
+## Dependencies
+
 Alpine.js is the only runtime dependency, bundled into the page. Vite, Tailwind CSS, PostCSS and Autoprefixer only build the site, so they are devDependencies; `npm ci` installs them as well, which the build and the deploy need. Tailwind runs as a PostCSS plugin inside Vite (`postcss.config.cjs`), so there is no separate PostCSS CLI.
+
+### Known advisories
+
+Spiderweb's release audit (`.spiderweb/verify.json`) runs `npm audit --omit=dev`, which covers only the runtime packages (Alpine.js and its `@vue/*` dependencies) and reports none. The build tools are not covered by it, and `npm audit` on the full tree reports these outstanding advisories (checked 2026-12-28). All of them are build-only: they run during `npm run dev`, `npm run build` and the deploy build, and none of their code ships in `dist/`. The upgrades belong to CAL-4144, CAL-4147 and CAL-4148 and are not made here.
+
+| Package | Installed | Pulled in by | Severity | Advisories |
+| --- | --- | --- | --- | --- |
+| vite | 4.1.4 | direct | critical | GHSA-c24v-8rfc-w8vw, GHSA-8jhw-289h-jh2g, GHSA-353f-5xf4-qw67, GHSA-64vr-g452-qvp3, GHSA-9cwx-2883-4wfx, GHSA-vg6x-rcgg-rjx6, GHSA-x574-m823-4x7w, GHSA-356w-63v5-8wf4, GHSA-859w-5945-r5v3, GHSA-xcj6-pq6g-qj4x, GHSA-g4jq-h2w9-997c, GHSA-jqfw-vq24-v9c3, GHSA-4r4m-qw57-chr8, GHSA-4w7w-66w2-5vf9, GHSA-c27g-q93r-2cwf, GHSA-v6wh-96g9-6wx3, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-587h-7wmj-h5pm, GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22, GHSA-fx2h-pf6j-xcff, GHSA-p4f5-76q4-ffq7 |
+| rollup | 3.17.3 | vite | high | GHSA-gcx4-mw62-g8wm, GHSA-mw96-cpmx-2vgc |
+| esbuild | 0.16.17 | vite | moderate | GHSA-67mh-4wv8-2f99 |
+| postcss | 8.4.21 | direct | high | GHSA-7fh5-64p2-3v2j, GHSA-qx2v-qp2m-jg93, GHSA-6g55-p6wh-862q, GHSA-fxqj-rqcc-2cmp, GHSA-r28c-9q8g-f849 |
+| nanoid | 3.3.4 | postcss | high | GHSA-mwcw-c2x4-8c55, GHSA-28wg-ghj8-5hjv, GHSA-2v37-7h3g-55p8, GHSA-xwg4-73v4-xw9w |
+| source-map-js | 1.0.2 | postcss | high | GHSA-68fv-2mgg-jv7q |
+| browserslist | 4.21.5 | autoprefixer | high | GHSA-c83g-rgw3-j3cx, GHSA-73wf-gq98-2v4g |
+| braces | 3.0.2 | tailwindcss | high | GHSA-grv7-fg5c-xmjg |
+| picomatch | 2.3.1 | tailwindcss | high | GHSA-3v7f-55p6-f55p, GHSA-c2c7-rcm5-vvqj |
+| micromatch | 4.0.5 | tailwindcss | moderate | GHSA-952p-6rrq-rcjv |
+| postcss-selector-parser | 6.0.11 | tailwindcss | moderate | GHSA-rj75-hqrm-r3gf, GHSA-67xj-gfww-g738 |
+| yaml | 1.10.2 | tailwindcss | moderate | GHSA-48c2-rrv3-qjmp |
+
+npm also flags the direct `autoprefixer` dependency through `browserslist` and `postcss`. Run `npm audit` to see the current list.
+
+### Tooling for later checks
+
+Checked 2026-12-28 for the axe-core checks (CAL-2595), ESLint through Spiderweb (CAL-2568) and the Spiderweb clean-up (CAL-2600). Nothing below is installed by the project yet.
+
+- axe-core 4.14.1 (latest) and ESLint 10.17.0 (latest) are on registry.npmjs.org and resolve as pinned local devDependencies (`npm install --ignore-scripts --save-dev --save-exact axe-core@4.14.1 eslint@10.17.0 --dry-run`). ESLint 10 needs Node `^20.19.0 || ^22.13.0 || >=24`; CI uses Node 22 and the Archon host has Node 26.
+- The host has Spiderweb 1.1.0 (`/usr/local/bin/spiderweb`). `spiderweb verify` runs and baselines project tools listed under `tools` in `.spiderweb/verify.json`; its catalogue names ESLint for lint and TypeScript strict for type checking. Only `npm-audit` is configured now.
+
+Unavailable tooling:
+
+- axe-core is not installed on the host, globally or in the project.
+- The host's global ESLint (`/usr/bin/eslint`, the Debian package) is v6.4.0, too old for current flat config, so ESLint checks should use a pinned local copy.
+- The Archon agent sandbox's default npm cache (`~/.npm/_cacache`) is read-only, so registry commands there need `--cache "$TMPDIR/npm-cache"`.
 
 `npm test` runs the Node unit tests and then `scripts/verify-browser.mjs`, which starts Vite and drives real Chromium through Playwright. Playwright is not a project dependency: the script imports the host's global install from `/usr/local/lib/node_modules/playwright/index.mjs` and uses the Chromium build in `/usr/local/share/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`), as Archon's verify environment provides. To run it elsewhere, install Playwright globally there with `npm install --global playwright`, and install Chromium to that path with `PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/ms-playwright npx playwright install chromium`. The browser checks cover image import limits, plus accessible names, roles and state taken from Playwright's accessibility snapshot, tab order, focus visibility, and keyboard play. They are not a full automated accessibility audit (axe-core is not installed).
 
