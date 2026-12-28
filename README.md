@@ -37,6 +37,7 @@ Checked 2026-12-28 for the axe-core checks (CAL-2595), ESLint through Spiderweb 
 
 - axe-core 4.14.1 (latest) and ESLint 10.17.0 (latest) are on registry.npmjs.org and resolve as pinned local devDependencies (`npm install --ignore-scripts --save-dev --save-exact axe-core@4.14.1 eslint@10.17.0 --dry-run`). ESLint 10 needs Node `^20.19.0 || ^22.13.0 || >=24`; CI uses Node 22 and the Archon host has Node 26.
 - The host has Spiderweb 1.1.0 (`/usr/local/bin/spiderweb`). `spiderweb verify` runs and baselines project tools listed under `tools` in `.spiderweb/verify.json`; its catalogue names ESLint for lint and TypeScript strict for type checking. Only `npm-audit` is configured now.
+- `.spiderweb/verify-baseline.json` holds no findings for the removed `dist/` or `src/javascripts/main_.js` (CAL-2600); `test/spiderweb-baseline.test.js` checks every baseline path is tracked source, including after a build. The baseline was pruned by hand, so before merge `spiderweb verify . --stage merge` must be run on the host on the pull request's commit, without `--update-baseline`.
 
 Unavailable tooling:
 
