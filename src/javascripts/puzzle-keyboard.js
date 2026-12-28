@@ -1,20 +1,10 @@
+import { hasTile, swapTiles } from './puzzle-swap.js';
+
 export function tileLabel(index, tilesAcross)
 {
   const row = Math.floor(index / tilesAcross) + 1;
   const column = index % tilesAcross + 1;
   return `row ${row}, column ${column}`;
-}
-
-export function swapFragmentImages(fragments, firstIndex, secondIndex)
-{
-  const first = fragments[firstIndex];
-  const second = fragments[secondIndex];
-  if(!first || !second || first === second) return false;
-
-  const firstImage = first.frag;
-  first.frag = second.frag;
-  second.frag = firstImage;
-  return true;
 }
 
 export class KeyboardSwapSession
@@ -62,7 +52,7 @@ export class KeyboardSwapSession
   activate(fragments)
   {
     const cursor = this.cursor;
-    if(!fragments[cursor]) return { action: 'none', first: null, second: cursor };
+    if(!hasTile(fragments, cursor)) return { action: 'none', first: null, second: cursor };
 
     if(this.selected === null)
     {
@@ -73,7 +63,7 @@ export class KeyboardSwapSession
     const first = this.selected;
     this.selected = null;
     if(first === cursor) return { action: 'deselected', first, second: cursor };
-    if(!swapFragmentImages(fragments, first, cursor)) return { action: 'none', first, second: cursor };
+    if(swapTiles(fragments, first, cursor) !== 'swapped') return { action: 'none', first, second: cursor };
     return { action: 'swapped', first, second: cursor };
   }
 
