@@ -18,6 +18,22 @@ Puzzle scaling is supported from 10% through 200% in 10% steps. The controls sto
 
 Imports accept PNG, JPEG, WebP, and GIF files up to 10 MiB each. A selection may contain at most 8 files and 20 MiB, and the library holds at most 8 images and 16,777,216 decoded pixels. Each image must decode to no more than 4,096 pixels on either side and 8,388,608 pixels total. Invalid selections leave the current library and puzzle intact.
 
+## Checks
+
+CI (`.github/workflows/ci.yml`) runs on pull requests and when started by hand (Actions → **CI** → Run workflow, on any branch); it does not run again on the push to `main`. Its `build` job runs `npm ci`, the Node unit tests (`node --test`) and `npm run build`. The browser check in `npm test` needs the host's global Playwright and Chromium, so it runs only where those are installed: in Archon's verify and locally, not in CI. Archon's own pull requests (`archon/` branches) skip the CI job; Archon's verify runs `npm test` and `npm run build` on its host and posts the `build` status for them, and Spiderweb checks each pushed commit. Pull requests are merged by hand.
+
 ## Deployment
 
-The site is published to Cloudflare Pages at <https://jumbler.calypsogrammar.com/> by hand: Actions → **deploy** → Run workflow, with **Dry run** unticked (a dry run builds and checks without publishing). `.github/workflows/deploy.yml` uses the shared Cloudflare Pages deploy in `calypsoGrammar/deploy-workflows`: it builds a fresh `dist/` with `npm ci` and `npm run build -- --base=/` (the `--base=/` is now the default and redundant) from a commit on `main` whose CI `build` job passed, and uploads it. Merging to `main` does not publish. To roll back, run the same workflow with an earlier commit as `ref`, or tick **rollback** to publish the `stable` tag (maintained by `stable.yml`); a rollback holds later deploys until cleared (Actions → stable → Run workflow → `clear-hold`). The repository needs the `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable.
+The site is published to Cloudflare Pages at <https://jumbler.calypsogrammar.com/> by hand only; merging to `main` does not publish. `.github/workflows/deploy.yml` uses the shared Cloudflare Pages deploy in `calypsoGrammar/deploy-workflows` (`@v1`): from a commit on `main` whose `build` check passed, it builds a fresh `dist/` with `npm ci` and `npm run build -- --base=/` (the same root base as `vite.config.js`) and uploads it. The repository needs the `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable.
+
+A commit on `main` takes its `build` check from the pull request's last commit only when it is a merge commit of a pull request that was up to date with `main` (the same code). Otherwise, for example when the pull request came from an `archon/` branch where CI was skipped, the deploy finds no passing `build` and refuses. To release:
+
+1. Note the full SHA of the `main` commit to release.
+2. Run CI on it by hand: Actions → **CI** → Run workflow, branch `main`. A run started by hand tests the head of the branch, so check that the run's commit is that SHA; if `main` has moved on, release the new head instead and start again from step 1.
+3. Wait until the `build` job succeeds, and confirm on the commit's page (or `gh api repos/calypsoGrammar/jumbler/commits/<sha>/check-runs`) that `build` passed on that SHA.
+4. Dry run: Actions → **deploy** → Run workflow with **Dry run** ticked (the default) and `ref` set to the SHA. It builds and checks without publishing.
+5. When the dry run succeeds, run it again with **Dry run** unticked to publish.
+
+The live site is served from the root, as is Archon's preview (`WORKFLOW.md`, built with `--base=/` and served at `/`); `npm run build` followed by `npm run preview` shows the same build locally.
+
+To roll back, run the same workflow with an earlier commit as `ref`, or tick **rollback** to publish the `stable` tag (maintained by `stable.yml`); a rollback holds later deploys until cleared (Actions → stable → Run workflow → `clear-hold`).

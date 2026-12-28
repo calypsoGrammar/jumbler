@@ -1,7 +1,8 @@
 name: deploy
 
 # This site's deploy: the shared Cloudflare Pages workflow in calypsoGrammar/deploy-workflows (README there).
-# Actions → deploy → Run workflow (a dry run unless unticked). An earlier `ref` rolls back; tick `rollback`
+# Actions → deploy → Run workflow (a dry run unless unticked). Nothing deploys on a merge. Before a run, make
+# sure CI's `build` passed on the commit (README, Deployment). An earlier `ref` rolls back; tick `rollback`
 # with no ref to go back to the `stable` tag, which also holds publishing until cleared.
 
 on:
@@ -43,8 +44,7 @@ jobs:
         build
       project_name: jumbler
       site_url: https://jumbler.calypsogrammar.com
-      # Served at the root of its own subdomain, so the build's base is / (vite.config.js keeps the old
-      # GitHub Pages path for local checks).
+      # Served at the root of its own subdomain; --base=/ matches the base in vite.config.js.
       build_command: |
         npm ci --no-audit --no-fund
         npm run build -- --base=/

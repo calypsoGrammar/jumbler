@@ -1,5 +1,8 @@
-# Checks for pull requests and main. Read-only: it never publishes. The deploy
-# (deploy.yml) publishes only a commit of main on which this job passed.
+# Checks pull requests, and the head of any branch when started by hand (Actions → CI → Run workflow).
+# It does not run again on the push to main. Read-only: it never publishes. The deploy (deploy.yml)
+# publishes only a commit of main whose `build` check passed: a merge commit of an up-to-date pull
+# request takes it from the pull request's last commit, and any other commit needs this run by hand on
+# main first (README, Deployment).
 name: CI
 
 on:
@@ -11,9 +14,9 @@ permissions:
 
 jobs:
   build:
-    # Archon's own pull requests are verified on the droplet before they are published
-    # (archon.verify posts this check's status). This job runs on main, on people's branches and
-    # pull requests, and on any branch when started by hand.
+    # Archon's own pull requests (archon/ branches) are skipped here: Archon's verify posts their
+    # `build` status instead. Every other pull request runs this job, and a run started by hand
+    # always does, on any branch.
     if: github.event_name == 'workflow_dispatch' || !startsWith(github.head_ref || github.ref_name, 'archon/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -26,7 +29,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # The unit tests. The browser check in `npm test` (scripts/verify-browser.mjs)
-      # needs a global Playwright install and does not run here.
+      # The unit tests only. The browser check in `npm test` (scripts/verify-browser.mjs) needs the
+      # host's global Playwright and Chromium, so it runs in Archon's verify and locally, not here.
       - run: node --test
       - run: npm run build
