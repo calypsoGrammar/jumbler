@@ -1,3 +1,5 @@
+import { hasTile, swapTiles } from './puzzle-swap.js';
+
 export function canvasPointFromClient(clientX, clientY, rect, canvasWidth, canvasHeight)
 {
   if(!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
@@ -63,7 +65,7 @@ export class PointerSwapSession
     if(this.activePointerId !== null || !point) return false;
 
     const index = this.indexForPoint(point, puzzle);
-    if(!this.hasFragment(index, puzzle)) return false;
+    if(!hasTile(puzzle.fragments, index)) return false;
 
     this.activePointerId = pointerId;
     this.firstIndex = index;
@@ -74,18 +76,12 @@ export class PointerSwapSession
   {
     if(pointerId !== this.activePointerId) return { handled: false, valid: false, swapped: false };
 
+    const firstIndex = this.firstIndex;
     const secondIndex = point ? this.indexForPoint(point, puzzle) : null;
-    const firstFragment = this.hasFragment(this.firstIndex, puzzle) ? puzzle.fragments[this.firstIndex] : null;
-    const secondFragment = this.hasFragment(secondIndex, puzzle) ? puzzle.fragments[secondIndex] : null;
 
     this.clear();
-    if(!firstFragment || !secondFragment) return { handled: true, valid: false, swapped: false };
-    if(firstFragment === secondFragment) return { handled: true, valid: true, swapped: false };
-
-    const firstImage = firstFragment.frag;
-    firstFragment.frag = secondFragment.frag;
-    secondFragment.frag = firstImage;
-    return { handled: true, valid: true, swapped: true };
+    const outcome = swapTiles(puzzle.fragments, firstIndex, secondIndex);
+    return { handled: true, valid: outcome !== 'invalid', swapped: outcome === 'swapped' };
   }
 
   cancel(pointerId)
@@ -108,14 +104,6 @@ export class PointerSwapSession
       puzzle.tilesAcross,
       puzzle.tilesDown,
     );
-  }
-
-  hasFragment(index, puzzle)
-  {
-    return Number.isInteger(index)
-      && index >= 0
-      && index < puzzle.fragments.length
-      && Boolean(puzzle.fragments[index]);
   }
 
   clear()
