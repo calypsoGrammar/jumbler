@@ -162,6 +162,12 @@
 
     <p id="PUZZLE_HELP" class="sr-only">Use the arrow keys to move between tiles, and Home or End to jump to the start or end of a row. Press Enter or Space to select a tile, then move to another tile and press Enter or Space to swap them. Press Escape to cancel a selection.</p>
     <p id="PUZZLE_STATUS" role="status" aria-live="polite" class="sr-only"></p>
+    <!-- Not a live region: #PUZZLE_STATUS already announces completion once. -->
+    <p
+    id="PUZZLE_COMPLETE"
+    hidden
+    class="z-20 fixed bottom-4 left-1/2 -translate-x-1/2 pointer-events-none rounded-lg bg-mod_dark text-mod_light border border-mod_light shadow-lg px-4 py-2 text-center"
+    >Puzzle complete</p>
 
   </body>
   <script type='module' src="./src/javascripts/main.js"></script>
