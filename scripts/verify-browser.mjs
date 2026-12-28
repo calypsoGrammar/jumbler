@@ -33,17 +33,17 @@ async function waitForServer()
   throw new Error(`Vite did not become healthy:\n${serverLog}`);
 }
 
-async function fixture(page, width = 64, height = 64)
+async function fixture(page, width = 64, height = 64, color = '#3166b1')
 {
-  const dataUrl = await page.evaluate(([w, h]) => {
+  const dataUrl = await page.evaluate(([w, h, fill]) => {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
     const context = canvas.getContext('2d');
-    context.fillStyle = '#3166b1';
+    context.fillStyle = fill;
     context.fillRect(0, 0, w, h);
     return canvas.toDataURL('image/png');
-  }, [width, height]);
+  }, [width, height, color]);
   return Buffer.from(dataUrl.split(',')[1], 'base64');
 }
 
@@ -270,7 +270,7 @@ async function verifyAccessibility(browser)
     '- spinbutton "rows"',
     '- spinbutton "columns"',
     '- button "Dark theme"',
-    '- combobox "current"',
+    '- combobox "Current image"',
     '- button "play" [disabled]',
     '- group "import"',
     '- button "Select images"',
@@ -462,6 +462,49 @@ async function verifyAccessibility(browser)
   await page.close();
 }
 
+// The labelled image selector picks which imported image Play loads, by keyboard.
+async function verifyImageSelector(browser)
+{
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.goto(url);
+  await page.waitForFunction(() => Boolean(window.jumbler));
+
+  const selector = page.getByRole('combobox', { name: 'Current image' });
+  assert.equal(await selector.count(), 1);
+  assert.equal(await selector.getAttribute('id'), 'UPLOADED');
+  assert.equal(await page.getByLabel('Current image', { exact: true }).getAttribute('id'), 'UPLOADED');
+
+  const status = await importFiles(page, [
+    { name: 'blue.png', mimeType: 'image/png', buffer: await fixture(page, 64, 64, '#3166b1') },
+    { name: 'red.png', mimeType: 'image/png', buffer: await fixture(page, 64, 64, '#b13131') },
+  ]);
+  assert.match(status, /2 images ready/);
+  assert.deepEqual(await page.locator('#UPLOADED option').allTextContents(), ['blue.png', 'red.png']);
+
+  await page.locator('#THEME').focus();
+  await page.keyboard.press('Tab');
+  await assertVisibleFocus(page, 'UPLOADED');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'UPLOADED');
+  assert.equal(await page.locator('#UPLOADED').inputValue(), '1');
+  assert.equal(await page.locator('#UPLOADED option:checked').textContent(), 'red.png');
+  await tabTo(page, 'PLAY');
+  await page.keyboard.press('Enter');
+  assert.match(await page.locator('#PUZZLE_STATUS').textContent(), /Puzzle ready/);
+  assert.deepEqual(await canvasPixel(page, 1, 1), [177, 49, 49], 'Play loads the selected red image');
+
+  await page.locator('#UPLOADED').focus();
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.locator('#UPLOADED option:checked').textContent(), 'blue.png');
+  await tabTo(page, 'PLAY');
+  await page.keyboard.press('Space');
+  assert.deepEqual(await canvasPixel(page, 1, 1), [49, 102, 177], 'Play switches back to the selected blue image');
+  console.log('Chromium: the "Current image" selector is labelled and switches images by keyboard');
+
+  await page.close();
+}
+
 try
 {
   await waitForServer();
@@ -603,6 +646,7 @@ try
   console.log('Chromium: decoded-image library pixel budget is enforced');
 
   await verifyAccessibility(browser);
+  await verifyImageSelector(browser);
 }
 catch(error)
 {
