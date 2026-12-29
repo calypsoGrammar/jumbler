@@ -11,8 +11,11 @@
     "start": "npm run build"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "autoprefixer": "^10.4.13",
     "axe-core": "4.14.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
     "postcss": "^8.4.21",
     "tailwindcss": "^3.2.7",
     "vite": "^4.1.0"

@@ -8,7 +8,7 @@ test('only Alpine ships at runtime; the build tools are devDependencies', async 
   const manifest = JSON.parse(await read('package.json'));
 
   assert.deepEqual(Object.keys(manifest.dependencies), ['alpinejs']);
-  assert.deepEqual(Object.keys(manifest.devDependencies).sort(), ['autoprefixer', 'axe-core', 'postcss', 'tailwindcss', 'vite']);
+  assert.deepEqual(Object.keys(manifest.devDependencies).sort(), ['@eslint/js', 'autoprefixer', 'axe-core', 'eslint', 'globals', 'postcss', 'tailwindcss', 'vite']);
 });
 
 test('the lockfile matches the manifest and no longer holds postcss-cli', async () => {
@@ -41,6 +41,17 @@ test('the README records advisories for the locked build-tool versions and what 
     assert.ok(versions.includes(row[1]), name);
   }
   assert.match(readme, /^Unavailable tooling:$/m);
+});
+
+test('ESLint and its config packages are pinned exactly in the manifest and lockfile', async () => {
+  const manifest = JSON.parse(await read('package.json'));
+  const lock = JSON.parse(await read('package-lock.json'));
+
+  for(const name of ['eslint', '@eslint/js', 'globals'])
+  {
+    assert.match(manifest.devDependencies[name], /^\d+\.\d+\.\d+$/, name);
+    assert.equal(lock.packages[`node_modules/${name}`].version, manifest.devDependencies[name], name);
+  }
 });
 
 test('`npm start` stays a documented alias for the build', async () => {
