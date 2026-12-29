@@ -8,7 +8,7 @@ test('only Alpine ships at runtime; the build tools are devDependencies', async 
   const manifest = JSON.parse(await read('package.json'));
 
   assert.deepEqual(Object.keys(manifest.dependencies), ['alpinejs']);
-  assert.deepEqual(Object.keys(manifest.devDependencies).sort(), ['autoprefixer', 'postcss', 'tailwindcss', 'vite']);
+  assert.deepEqual(Object.keys(manifest.devDependencies).sort(), ['autoprefixer', 'axe-core', 'postcss', 'tailwindcss', 'vite']);
 });
 
 test('the lockfile matches the manifest and no longer holds postcss-cli', async () => {
