@@ -148,6 +148,11 @@
 
     </nav>
 
+    <!-- Unpositioned, so the board and messages keep their absolute and fixed layout. -->
+    <main>
+
+    <h1 class="sr-only">Jumbler</h1>
+
     <div id="BOARD" class="absolute w-full overflow-auto top-[60px] p-2">
       <div class="relative flex justify-center items-center w-full">
         <canvas
@@ -168,6 +173,8 @@
     hidden
     class="z-20 fixed bottom-4 left-1/2 -translate-x-1/2 pointer-events-none rounded-lg bg-mod_dark text-mod_light border border-mod_light shadow-lg px-4 py-2 text-center"
     >Puzzle complete</p>
+
+    </main>
 
   </body>
   <script type='module' src="./src/javascripts/main.js"></script>
