@@ -1,4 +1,11 @@
 {
   "version": 1,
-  "violations": []
+  "violations": [
+    {
+      "rule": "eslint",
+      "path": "src/javascripts/puzzle-scaling.js",
+      "subject": "src/javascripts/puzzle-scaling.js",
+      "detail": "preserve-caught-error: There is no `cause` attached to the symptom error being thrown."
+    }
+  ]
 }
