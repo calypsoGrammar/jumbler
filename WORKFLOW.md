@@ -17,6 +17,7 @@ hooks:
 agent:
   max_concurrent_agents: 1
 archon:
+  requires: [node26, headless-browser, python3]
   verify:
     # Spiderweb checks each pushed commit (its docs/change-process.md); Archon waits for it.
     await_status: spiderweb
