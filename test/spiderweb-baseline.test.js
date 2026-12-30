@@ -19,9 +19,19 @@ test('the Spiderweb baseline keeps its schema', () => {
   assert.equal(baseline.version, 1);
   assert.ok(Array.isArray(baseline.violations));
   for(const violation of baseline.violations)
-  {
     assert.deepEqual(Object.keys(violation), ['rule', 'path', 'subject', 'detail']);
+});
+
+test('graph findings name a symbol within their path', () => {
+  for(const violation of baseline.violations.filter(({ rule }) => rule !== 'eslint'))
     assert.ok(violation.subject.startsWith(`${violation.path}#`), violation.subject);
+});
+
+test('ESLint findings name exactly their path and an ESLint rule', () => {
+  for(const violation of baseline.violations.filter(({ rule }) => rule === 'eslint'))
+  {
+    assert.equal(violation.subject, violation.path);
+    assert.match(violation.detail, /^[a-z-]+(\/[a-z-]+)?: /, violation.detail);
   }
 });
 

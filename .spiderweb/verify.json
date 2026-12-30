@@ -3,7 +3,9 @@
     "escape-hatches",
     "swallowed-errors",
     "comments",
-    "graph"
+    "graph",
+    "javascript",
+    "secrets"
   ],
   "tools": [
     {
@@ -18,6 +20,19 @@
       "stages": [
         "release"
       ]
+    },
+    {
+      "id": "eslint",
+      "format": "eslint",
+      "command": [
+        "npx",
+        "eslint",
+        ".",
+        "--format",
+        "json"
+      ],
+      "severity": "warning",
+      "why": "ESLint reports it."
     }
   ]
 }
