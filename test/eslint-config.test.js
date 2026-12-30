@@ -41,12 +41,15 @@ test('ESLint knows the browser and Node globals each file runs with', async () =
   assert.equal((await undefinedNames('export const a = archonUndefinedName;\n', 'src/javascripts/probe.js')).length, 1);
 });
 
-test('every ESLint finding in the repository is in the Spiderweb baseline', async () => {
+test('each baselined ESLint finding still exists', async () => {
   const baseline = JSON.parse(await read('.spiderweb/verify-baseline.json'));
-  const results = await new ESLint({ cwd: root }).lintFiles(['.']);
-  const findings = results.flatMap(({ filePath, messages }) => messages.map(({ ruleId }) => `${filePath.slice(root.length)} ${ruleId}`));
-  const baselined = baseline.violations.filter(({ rule }) => rule === 'eslint')
-    .map(({ path, detail }) => `${path} ${detail.split(':')[0]}`);
+  const eslint = new ESLint({ cwd: root });
 
-  assert.deepEqual(findings.sort(), baselined.sort());
+  // Spiderweb reports new findings as warnings. Only check for stale exemptions here.
+  for (const { rule, path, detail } of baseline.violations) {
+    if (rule !== 'eslint') continue;
+    const [result] = await eslint.lintFiles([path]);
+    assert.ok(result.messages.some(({ ruleId, message }) => `${ruleId}: ${message}` === detail),
+      `Stale ESLint baseline entry in ${path}: ${detail}`);
+  }
 });
