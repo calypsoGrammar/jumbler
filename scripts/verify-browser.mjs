@@ -302,6 +302,18 @@ async function axeScan(page, state)
   assert.deepEqual(blocking.map(violation => `${violation.id}: ${violation.nodes.map(node => node.target.join(' ')).join(', ')}`), [],
     `no serious or critical axe violations with ${state}`);
   console.log(`Chromium: axe-core finds no serious or critical violations with ${state}`);
+  return violations;
+}
+
+// The page has one main landmark and an h1, and the puzzle help and messages sit inside a
+// landmark. These moderate rules are checked by name; others stay advisory.
+async function assertLandmarks(page, state)
+{
+  const violations = await axeScan(page, state);
+  assert.deepEqual(violations.map(violation => violation.id)
+    .filter(id => ['landmark-one-main', 'page-has-heading-one', 'region'].includes(id)), [],
+  `no landmark, heading or region findings with ${state}`);
+  console.log(`Chromium: axe-core finds one main landmark, an h1 and no content outside landmarks with ${state}`);
 }
 
 async function verifyAccessibility(browser)
@@ -333,6 +345,8 @@ async function verifyAccessibility(browser)
     '- button "Select images"',
     '- button "Load selected images"',
     '- application "Jumbler puzzle"',
+    '- main:',
+    '- heading "Jumbler" [level=1]',
   ]) assert.ok(snapshot.includes(line), `accessibility snapshot includes ${line}:\n${snapshot}`);
   assert.doesNotMatch(snapshot, /- (button|spinbutton|combobox|textbox|application)(\s*\[[^\]]*\])*\s*(:|$)/m,
     `every control has an accessible name:\n${snapshot}`);
@@ -346,9 +360,13 @@ async function verifyAccessibility(browser)
     return document.getElementById(ids).textContent;
   }), /arrow keys.*Enter or Space to select.*swap/s);
   assert.equal(await page.locator('#PUZZLE_STATUS[role="status"][aria-live="polite"]').count(), 1);
+  assert.equal(await page.getByRole('main').count(), 1);
+  assert.equal(await page.locator('h1').count(), 1);
+  for(const id of ['BOARD', 'PUZZLE_HELP', 'PUZZLE_STATUS', 'PUZZLE_COMPLETE'])
+    assert.equal(await page.locator(`main #${id}`).count(), 1, `#${id} is inside the main landmark`);
   console.log('Chromium: controls expose names, roles, pressed/expanded state, and hide decorative icons');
   assert.equal(await page.locator('#MENU').isVisible(), true);
-  await axeScan(page, 'settings open');
+  await assertLandmarks(page, 'settings open');
 
   // Tab order and a visible focus ring with 3:1 contrast in the light theme.
   const order = [];
@@ -501,7 +519,7 @@ async function verifyAccessibility(browser)
   await page.locator('#JUMBLE').click();
   assert.deepEqual(dialogs, ['confirm']);
   assert.match(await page.locator('#PUZZLE_STATUS').textContent(), /^Tiles jumbled\. \d+% complete\.$/);
-  await axeScan(page, 'a jumbled puzzle in play');
+  await assertLandmarks(page, 'a jumbled puzzle in play');
   await page.locator('#CANVAS').focus();
   let announcements = 0;
   for(let target = 0; target < 16; target++)
@@ -527,7 +545,7 @@ async function verifyAccessibility(browser)
   assert.equal(await completionAnnouncements(page), 1, 'completion is announced once');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'CANVAS', 'completion keeps focus on the puzzle');
   console.log('Chromium: a jumbled puzzle can be solved by keyboard and completion is shown and announced politely once');
-  await axeScan(page, 'the puzzle completed');
+  await assertLandmarks(page, 'the puzzle completed');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'CANVAS', 'the scan leaves focus on the puzzle');
 
   // A same-tile pointer drop on a solved puzzle neither hides nor repeats completion.
