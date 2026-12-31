@@ -65,6 +65,8 @@ Unavailable tooling:
 
 CI (`.github/workflows/ci.yml`) runs on pull requests and when started by hand (Actions → **CI** → Run workflow, on any branch); it does not run again on the push to `main`. Its `build` job runs `npm ci`, the Node unit tests (`node --test`) and `npm run build`. The browser check in `npm test` needs the host's global Playwright and Chromium, so it runs only where those are installed: in Archon's verify and locally, not in CI. Archon's own pull requests (`archon/` branches) skip the CI job; Archon's verify runs `npm test` and `npm run build` on its host and posts the `build` status for them, and Spiderweb checks each pushed commit. Pull requests are merged by hand.
 
+The `build` status that Archon posts on its branches is a commit status, not a GitHub Actions check run. It can satisfy pull request review, but it is not a successful `build` check run, so the deploy does not accept it. A commit that has only Archon's status, such as the merge of an Archon pull request, needs CI run by hand on `main` before release; [Deployment](#deployment) gives the steps.
+
 ## Deployment
 
 The site is published to Cloudflare Pages at <https://jumbler.calypsogrammar.com/> by hand only; merging to `main` does not publish. `.github/workflows/deploy.yml` uses the shared Cloudflare Pages deploy in `calypsoGrammar/deploy-workflows` (`@v1`): from a commit on `main` whose `build` check passed, it builds a fresh `dist/` with `npm ci` and `npm run build -- --base=/` (the same root base as `vite.config.js`) and uploads it. The repository needs the `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable.
