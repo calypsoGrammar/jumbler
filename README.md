@@ -69,7 +69,11 @@ CI (`.github/workflows/ci.yml`) runs on pull requests and when started by hand (
 
 The site is published to Cloudflare Pages at <https://jumbler.calypsogrammar.com/> by hand only; merging to `main` does not publish. `.github/workflows/deploy.yml` uses the shared Cloudflare Pages deploy in `calypsoGrammar/deploy-workflows` (`@v1`): from a commit on `main` whose `build` check passed, it builds a fresh `dist/` with `npm ci` and `npm run build -- --base=/` (the same root base as `vite.config.js`) and uploads it. The repository needs the `CLOUDFLARE_API_TOKEN` secret and the `CLOUDFLARE_ACCOUNT_ID` variable.
 
-A commit on `main` takes its `build` check from the pull request's last commit only when it is a merge commit of a pull request that was up to date with `main` (the same code). Otherwise, for example when the pull request came from an `archon/` branch where CI was skipped, the deploy finds no passing `build` and refuses. To release:
+Only a `build` check run (the CI job) counts, and its latest run must have completed with success. A commit status named `build`, such as the one Archon's verify posts, does not.
+
+The check run may also come from a commit with the identical Git tree: a merge commit's second parent, or the head of the pull request whose `merge_commit_sha` is that commit. The pull request is looked up through the pulls API only where the token may read pull requests, and `deploy.yml` does not grant `pull-requests: read`. Squash and rebase merges have no second parent.
+
+Run CI by hand before releasing when neither the commit nor such a commit has a passing `build` check run, as with merges of Archon's pull requests, where CI's `build` job is skipped. Otherwise the deploy refuses the commit. To release:
 
 1. Note the full SHA of the `main` commit to release.
 2. Run CI on it by hand: Actions → **CI** → Run workflow, branch `main`. A run started by hand tests the head of the branch, so check that the run's commit is that SHA; if `main` has moved on, release the new head instead and start again from step 1.
