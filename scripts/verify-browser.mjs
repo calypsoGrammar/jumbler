@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { imageDimensions } from '../src/javascripts/image-dimensions.js';
@@ -105,12 +108,77 @@ function corruptDecodedPng()
   return png;
 }
 
-async function importFiles(page, files)
+async function loadSelectedFiles(page)
 {
-  await page.locator('#IMPORT').setInputFiles(files);
   await page.locator('#LOAD').click();
   await page.waitForFunction(() => !window.jumbler.importing, { timeout: 10000 });
   return page.locator('#STATUS').textContent();
+}
+
+async function importFiles(page, files)
+{
+  await page.locator('#IMPORT').setInputFiles(files);
+  return loadSelectedFiles(page);
+}
+
+// Names the step that failed, so a timeout says whether it was the file attachment
+// or the page's response. Fixture write errors already name their path.
+async function step(name, action)
+{
+  try { return await action(); }
+  catch(error) { throw new Error(`${name} failed`, { cause: error }); }
+}
+
+// Writes zero-filled PNG-named files of the given byte counts to a new temporary
+// directory and passes their paths to use, removing the directory even if use throws.
+async function withSizedFiles(files, use)
+{
+  const directory = await mkdtemp(join(tmpdir(), 'jumbler-verify-'));
+  try
+  {
+    const paths = [];
+    for(const { name, bytes } of files)
+    {
+      const path = join(directory, name);
+      await writeFile(path, Buffer.alloc(bytes));
+      paths.push(path);
+    }
+    return await use(paths);
+  }
+  finally
+  {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function assertPriorPuzzle(page)
+{
+  assert.equal(await page.evaluate(() => {
+    const puzzle = window.jumbler;
+    const canvas = document.getElementById('CANVAS');
+    return puzzle.current_img === window.__prior.image && puzzle.fragments === window.__prior.fragments &&
+      canvas.width === window.__prior.width && canvas.height === window.__prior.height;
+  }), true);
+}
+
+// Byte-limit files are attached by path so Chromium reads them from disk. As buffers
+// they cross into the page as base64, which on a busy host can outlast the timeout
+// before the app validates them.
+async function rejectOversizedFiles(page, label, files, message)
+{
+  await withSizedFiles(files, async paths => {
+    await step(`${label}: attaching files`, async () => {
+      await page.locator('#IMPORT').setInputFiles(paths);
+      assert.deepEqual(await page.evaluate(() => Array.from(document.getElementById('IMPORT').files,
+        file => ({ name: file.name, type: file.type, size: file.size }))),
+      files.map(({ name, bytes }) => ({ name, type: 'image/png', size: bytes })));
+    });
+    const status = await step(`${label}: loading files`, () => loadSelectedFiles(page));
+    assert.match(status, message);
+    assert.deepEqual(await page.locator('#UPLOADED option').allTextContents(), ['valid.png']);
+    assert.equal(await page.locator('#PLAY').isEnabled(), true);
+    await assertPriorPuzzle(page);
+  });
 }
 
 function luminance(color)
@@ -707,20 +775,16 @@ try
   assert.equal(await page.evaluate(() => window.__decodeCalls), 2);
   assert.deepEqual(await page.locator('#UPLOADED option').allTextContents(), ['valid.png']);
   assert.equal(await page.locator('#PLAY').isEnabled(), true);
-  assert.equal(await page.evaluate(() => {
-    const puzzle = window.jumbler;
-    const canvas = document.getElementById('CANVAS');
-    return puzzle.current_img === window.__prior.image && puzzle.fragments === window.__prior.fragments &&
-      canvas.width === window.__prior.width && canvas.height === window.__prior.height;
-  }), true);
+  await assertPriorPuzzle(page);
   console.log('Chromium: failed decode preserves the selector, play control, and prior playable puzzle');
 
-  status = await importFiles(page, [{ name: 'too-big.png', mimeType: 'image/png', buffer: Buffer.alloc(10 * 1024 * 1024 + 1) }]);
-  assert.match(status, /at most 10 MiB/);
-  status = await importFiles(page, Array.from({ length: 3 }, (_, index) => ({
-    name: `batch-bytes-${index}.png`, mimeType: 'image/png', buffer: Buffer.alloc(7 * 1024 * 1024),
-  })));
-  assert.match(status, /at most 20 MiB/);
+  await rejectOversizedFiles(page, '10 MiB + 1 byte file', [{ name: 'too-big.png', bytes: 10 * 1024 * 1024 + 1 }],
+    /at most 10 MiB/);
+  console.log('Chromium: a 10 MiB + 1 byte file attached by path is rejected and preserves the playable puzzle');
+  await rejectOversizedFiles(page, 'three 7 MiB files', Array.from({ length: 3 }, (_, index) => ({
+    name: `batch-bytes-${index}.png`, bytes: 7 * 1024 * 1024,
+  })), /at most 20 MiB/);
+  console.log('Chromium: three 7 MiB files attached by path are rejected by the batch limit and preserve the playable puzzle');
   const oversized = await fixture(page, 4097, 1);
   status = await importFiles(page, [{ name: 'wide.png', mimeType: 'image/png', buffer: oversized }]);
   assert.match(status, /dimension or pixel limit/);
@@ -746,12 +810,7 @@ try
     }, [rows, columns]);
     await page.locator('#PLAY').click();
     assert.match(await page.locator('#STATUS').textContent(), /Enter whole rows and columns/);
-    assert.equal(await page.evaluate(() => {
-      const puzzle = window.jumbler;
-      const canvas = document.getElementById('CANVAS');
-      return puzzle.current_img === window.__prior.image && puzzle.fragments === window.__prior.fragments &&
-        canvas.width === window.__prior.width && canvas.height === window.__prior.height;
-    }), true);
+    await assertPriorPuzzle(page);
   }
   assert.equal(await page.locator('#PLAY').isEnabled(), true);
   console.log('Chromium: invalid grids preserve the previous playable puzzle');
